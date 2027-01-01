@@ -1,0 +1,1778 @@
+/* Оболочка сайта ПриветМакет — матовое стекло в духе iOS 26 / macOS 26.
+ *
+ * ЧТО ДЕЛАЕТ СТЕКЛО СТЕКЛОМ (а не серым прямоугольником с прозрачностью):
+ *   1. ЧТО РАЗМЫВАТЬ. Под стеклом нужен цвет — иначе размывать нечего.
+ *      Поэтому на фоне живут мягкие цветные пятна (.site-aurora).
+ *   2. НАСЫЩЕНИЕ. `saturate(180%)` в backdrop-filter — именно от него
+ *      стекло выглядит «живым», а не мутным.
+ *   3. ВНУТРЕННИЙ БЛИК. `inset 0 1px 0 rgba(255,255,255,.5)` — тонкая
+ *      светлая линия по верхней кромке, как отражение на настоящем
+ *      стекле. Без неё панель плоская.
+ *   4. ДВА КОНТУРА. Светлый внутри, тёмная тень снаружи — так стекло
+ *      «оторвано» от фона и имеет толщину.
+ *
+ * ПРУЖИНА ВМЕСТО ЛИНЕЙНОСТИ. Все движения на cubic-bezier(.34,1.4,.64,1):
+ * элемент чуть перелетает и мягко встаёт. Это и есть «мягкость», за
+ * которую любят интерфейсы Apple.
+ *
+ * ⚠️ ПРОИЗВОДИТЕЛЬНОСТЬ. backdrop-filter дорогой, а рядом работает
+ * WebGL-сцена конструктора. Поэтому размытие только на КРУПНЫХ панелях
+ * (.glass-card, шапка, диалог), а мелкие карточки внутри — обычная
+ * полупрозрачность. Иначе на среднем телефоне просядут кадры.
+ */
+
+:root {
+  /* Пружина: чуть перелетает и мягко встаёт */
+  --spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --ease-soft: cubic-bezier(0.22, 0.61, 0.36, 1);
+
+  /* Слои стекла: чем выше элемент, тем светлее плёнка */
+  --glass-1: rgba(255, 255, 255, 0.55);
+  --glass-2: rgba(255, 255, 255, 0.38);
+  --glass-3: rgba(255, 255, 255, 0.22);
+  --glass-edge: rgba(255, 255, 255, 0.60);
+  --glass-line: rgba(15, 23, 42, 0.08);
+  --shadow-soft: 0 10px 34px rgba(15, 23, 42, 0.10);
+  --shadow-lift: 0 20px 54px rgba(15, 23, 42, 0.17);
+  --blur: 26px;
+}
+
+[data-theme="dark"] {
+  --glass-1: rgba(30, 38, 56, 0.55);
+  --glass-2: rgba(30, 38, 56, 0.40);
+  --glass-3: rgba(30, 38, 56, 0.26);
+  --glass-edge: rgba(255, 255, 255, 0.14);
+  --glass-line: rgba(255, 255, 255, 0.08);
+  --shadow-soft: 0 10px 34px rgba(0, 0, 0, 0.34);
+  --shadow-lift: 0 20px 54px rgba(0, 0, 0, 0.46);
+}
+
+/* ================= КАРКАС =================
+ * ГЛАВНАЯ ВСЕГДА ВЛЕЗАЕТ В ЭКРАН (правка автор проекта, этап 5).
+ * Раньше страница была чуть выше окна: чтобы увидеть рекламу внизу,
+ * приходилось крутить колесо. Первый экран — это витрина, и всё, за
+ * что площадка берёт деньги (конструктор, исполнители, реклама),
+ * должно быть видно СРАЗУ, на любом мониторе от HD до 8K.
+ *
+ * ПОЧЕМУ dvh, А НЕ vh. На телефоне адресная строка то прячется, то
+ * появляется; `100vh` там больше видимой области — сайт вылезал бы
+ * ровно на её высоту. `dvh` меряет то, что реально видно.
+ * `vh` оставлен запасным для старых браузеров.
+ *
+ * ПОЧЕМУ НЕ ЖМЁМ ТЕЛЕФОН. Три блока в высоту 600 px превращаются в
+ * нечитаемые полоски. До 900 px ширины страница снова прокручивается —
+ * это честнее, чем нечитаемая витрина.
+ */
+.site {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 14px;
+  isolation: isolate;
+}
+
+@media (min-width: 901px) {
+  .site {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;      /* страница не прокручивается: всё влезло */
+  }
+}
+
+/* --- Фон: то, что видно СКВОЗЬ стекло --- */
+.site-aurora {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.aurora {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(90px);
+  opacity: 0.5;
+  /* Медленное дыхание: пятна еле двигаются, интерфейс «живой», но
+     ничто не мельтешит и не отвлекает от мебели */
+  animation: aurora-drift 26s ease-in-out infinite alternate;
+}
+.a1 {
+  width: 46vw; height: 46vw; left: -8vw; top: -10vh;
+  background: radial-gradient(circle, #7aa2ff 0%, transparent 70%);
+}
+.a2 {
+  width: 40vw; height: 40vw; right: -6vw; top: 6vh;
+  background: radial-gradient(circle, #c4a0ff 0%, transparent 70%);
+  animation-delay: -9s;
+}
+.a3 {
+  width: 52vw; height: 52vw; left: 24vw; bottom: -22vh;
+  background: radial-gradient(circle, #7fe0c8 0%, transparent 70%);
+  animation-delay: -17s;
+}
+@keyframes aurora-drift {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to   { transform: translate3d(3vw, 4vh, 0) scale(1.12); }
+}
+[data-theme="dark"] .aurora { opacity: 0.34; }
+
+/* --- Базовые стеклянные поверхности --- */
+.glass-card {
+  background: linear-gradient(
+    180deg, var(--glass-1) 0%, var(--glass-2) 100%);
+  backdrop-filter: blur(var(--blur)) saturate(180%);
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(180%);
+  border: 1px solid var(--glass-edge);
+  border-radius: 22px;
+  box-shadow:
+    var(--shadow-soft),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+/* Мелкие элементы внутри стекла: без своего размытия (дорого) */
+.glass-item {
+  background: var(--glass-3);
+  border: 1px solid var(--glass-line);
+  border-radius: 16px;
+  animation: rise 0.5s var(--spring) both;
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(10px) scale(0.985); }
+  to   { opacity: 1; transform: none; }
+}
+
+.glass-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--glass-2);
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  border: 1px solid var(--glass-edge);
+  border-radius: 13px;
+  padding: 8px 13px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+  transition: transform 0.3s var(--spring), box-shadow 0.3s var(--ease-soft),
+    border-color 0.25s ease, background 0.25s ease;
+}
+.glass-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-soft);
+  border-color: var(--accent);
+}
+.glass-btn:active { transform: translateY(0) scale(0.985); }
+
+/* ================= ШАПКА ================= */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 12px 22px;
+  background: linear-gradient(
+    180deg, var(--glass-1) 0%, var(--glass-3) 100%);
+  backdrop-filter: blur(30px) saturate(190%);
+  -webkit-backdrop-filter: blur(30px) saturate(190%);
+  border-bottom: 1px solid var(--glass-edge);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.brand {
+  display: flex; align-items: center; gap: 11px;
+  text-decoration: none; color: var(--text);
+  transition: transform 0.3s var(--spring);
+}
+.brand:hover { transform: translateY(-1px); }
+.brand-mark {
+  font-size: 27px; line-height: 1;
+  background: linear-gradient(135deg, var(--accent), #7c3aed);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.brand-text { display: flex; flex-direction: column; line-height: 1.25; }
+.brand-text b { font-size: 17px; letter-spacing: -0.01em; }
+.brand-text small { font-size: 11px; color: var(--text-soft); }
+
+.site-nav { display: flex; gap: 20px; flex: 1; font-size: 13px; }
+.site-nav a {
+  position: relative;
+  color: var(--text-soft);
+  text-decoration: none;
+  padding: 4px 0;
+  transition: color 0.25s ease;
+}
+/* Подчёркивание вырастает из центра — мягче, чем появление целиком */
+.site-nav a::after {
+  content: "";
+  position: absolute; left: 50%; bottom: 0;
+  width: 0; height: 1.5px;
+  background: var(--accent);
+  border-radius: 2px;
+  transform: translateX(-50%);
+  transition: width 0.32s var(--spring);
+}
+.site-nav a:hover { color: var(--accent); }
+.site-nav a:hover::after { width: 100%; }
+/* Открытая вкладка подчёркнута постоянно: человек должен видеть, где
+   он находится, иначе жмёт ту же ссылку по второму разу */
+.site-nav a.current { color: var(--accent); font-weight: 600; }
+.site-nav a.current::after { width: 100%; }
+
+.header-actions { display: flex; align-items: center; gap: 8px; }
+
+.ghost-btn {
+  background: var(--glass-2);
+  border: 1px solid var(--glass-edge);
+  border-radius: 12px;
+  padding: 7px 12px;
+  font-size: 14px;
+  color: var(--text);
+  cursor: pointer;
+  transition: transform 0.3s var(--spring), border-color 0.25s ease,
+    box-shadow 0.3s var(--ease-soft);
+}
+.ghost-btn:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+  box-shadow: var(--shadow-soft);
+}
+.ghost-btn:disabled { opacity: 0.42; cursor: default; transform: none; }
+
+.primary-btn {
+  background: linear-gradient(135deg, var(--accent), #4f7cf7);
+  border: none;
+  border-radius: 13px;
+  padding: 9px 18px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(37, 99, 235, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  transition: transform 0.3s var(--spring), box-shadow 0.3s var(--ease-soft),
+    filter 0.25s ease;
+}
+.primary-btn:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.07);
+  box-shadow: 0 12px 30px rgba(37, 99, 235, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.primary-btn:active { transform: translateY(0) scale(0.985); }
+
+.demo-note {
+  margin: 0 18px;
+  padding: 9px 15px;
+  font-size: 12px;
+  color: var(--text-soft);
+  border-style: dashed;
+}
+
+/* ================= СЕТКА ГЛАВНОЙ =================
+ * Три блока НА ОДНОЙ ЛИНИИ и одной высоты (правка автор проекта).
+ * Высоту задаёт конструктор пропорцией, остальные растягиваются:
+ * `align-items: stretch` + внутренняя прокрутка в колонках.
+ */
+.site-main {
+  flex: 1;
+  min-height: 0;              /* иначе строка растянется по содержимому
+                                 и вытолкнет рекламу за экран */
+  display: grid;
+  /* Витрине исполнителей отдано больше ширины, чем было: в ней теперь
+     полоса из трёх работ, а мелкое фото ничего не продаёт */
+  grid-template-columns: minmax(0, 1.72fr) minmax(300px, 1.06fr)
+    minmax(210px, 0.6fr);
+  gap: 14px;
+  padding: 0 18px;
+  align-items: stretch;
+}
+
+@media (max-width: 1180px) {
+  .site-main { grid-template-columns: minmax(0, 1.5fr) minmax(240px, 1fr); }
+  .chat-panel { grid-column: 1 / -1; min-height: 240px; }
+}
+@media (max-width: 900px) {
+  .site-main { grid-template-columns: 1fr; }
+  .site-nav { display: none; }
+  .performers { max-height: 560px; }
+  /* Узкий экран прокручивается, и высоту баннеру задать нечем —
+     возвращаем пропорцию, иначе конструктор схлопнется в полоску */
+  .cb-frame { aspect-ratio: 16 / 11; }
+  .cb-open .cb-frame { aspect-ratio: auto; }
+}
+
+/* Дашборд каталога — во всю ширину и высоту: таблицы цен и списки
+   материалов в узкой колонке нечитаемы */
+.site-main-admin { grid-template-columns: 1fr; }
+.site-main-admin .app { height: 100%; min-height: 0; }
+
+/* ================= СТРАНИЦА «КАК ЭТО РАБОТАЕТ» =================
+ * Одна широкая карточка на всю ширину: текст читают строками, и
+ * дробить его на колонки шириной с чат — значит сделать нечитаемым.
+ * Реклама внизу остаётся на своём месте, как и на других вкладках.
+ */
+.site-main-how { grid-template-columns: 1fr; }
+
+.how-page { min-height: 0; overflow: hidden; }
+.how-scroll {
+  height: 100%; overflow-y: auto;
+  padding: 20px 26px 22px;
+  display: flex; flex-direction: column; gap: 18px;
+  scrollbar-width: thin;
+}
+.how-scroll::-webkit-scrollbar { width: 6px; }
+.how-scroll::-webkit-scrollbar-thumb {
+  background: var(--glass-line); border-radius: 3px;
+}
+
+.how-lead { max-width: 62ch; }
+.how-lead h1 {
+  margin: 0 0 6px; font-size: 22px; letter-spacing: -0.01em;
+}
+.how-lead p { margin: 0; font-size: 13.5px; color: var(--text-soft); }
+
+/* Две колонки на широком экране, одна на узком: строка длиннее 75
+   знаков читается тяжело, короче 40 — рвётся */
+.how-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+}
+
+.how-block {
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--glass-3);
+  border: 1px solid var(--glass-line);
+}
+.how-block-head {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 10px;
+}
+.how-block .col-title { margin-bottom: 10px; }
+.how-block-head .col-title { margin-bottom: 0; }
+
+.how-steps { margin: 0; padding: 0; list-style: none;
+  display: flex; flex-direction: column; gap: 12px; }
+.how-step { display: flex; gap: 11px; align-items: flex-start; }
+.how-step b { font-size: 13.5px; }
+.how-step p {
+  margin: 3px 0 0; font-size: 12.5px; line-height: 1.5;
+  color: var(--text-soft);
+}
+.how-num {
+  width: 24px; height: 24px; flex: 0 0 24px;
+  display: grid; place-items: center;
+  border-radius: 9px;
+  font-size: 12px; font-weight: 800; color: #fff;
+  background: linear-gradient(135deg, var(--accent), #7c3aed);
+}
+
+.how-rules { margin: 0; padding-left: 18px;
+  display: flex; flex-direction: column; gap: 8px;
+  font-size: 12.5px; line-height: 1.5; }
+
+.how-list { margin: 0; padding: 0; list-style: none;
+  display: flex; flex-direction: column; gap: 7px;
+  font-size: 12.5px; line-height: 1.45; }
+.how-list li { display: flex; gap: 8px; align-items: flex-start; }
+.how-list li::before { flex: 0 0 auto; font-weight: 700; }
+/* Что готово и что нет — разными знаками, а не только словами:
+   так видно с одного взгляда, без чтения заголовков */
+.how-ready li::before { content: "✓"; color: #16a34a; }
+.how-soon li::before { content: "◷"; color: var(--text-soft); }
+.how-soon li { color: var(--text-soft); }
+
+.how-foot {
+  margin: 0; font-size: 12px; color: var(--text-soft);
+  border-top: 1px solid var(--glass-line); padding-top: 12px;
+}
+
+/* ================= КАТАЛОГ: ВСЕ МАСТЕРА И ПРОИЗВОДИТЕЛИ =================
+ * КОЛОНКА ЧАТА ТОЙ ЖЕ ШИРИНЫ, ЧТО НА ГЛАВНОЙ (0.6fr) — и стоит на том
+ * же месте. Меняются только первые две: вместо конструктора и витрины
+ * приезжают два блока каталога. Реклама внизу вообще не перерисовывается.
+ * Из-за этого переход не читается как загрузка новой страницы: у
+ * клиента остаётся ощущение, что каталог «выехал» на место витрины.
+ */
+.site-main-all {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.38fr)
+    minmax(210px, 0.6fr);
+}
+@media (max-width: 1180px) {
+  .site-main-all { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+@media (max-width: 900px) {
+  .site-main-all { grid-template-columns: 1fr; }
+  .cat-block { max-height: 70vh; }
+}
+
+.cat-block {
+  display: flex; flex-direction: column;
+  min-height: 0;
+  padding: 12px 12px 8px;
+  gap: 10px;
+}
+
+.cat-block-head {
+  display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
+}
+/* Поиск занимает всю оставшуюся строку: в каталоге на полсотни имён
+   он нужнее, чем воздух */
+.cat-search {
+  flex: 1; min-width: 120px;
+  padding: 7px 11px;
+  border-radius: 11px;
+  border: 1px solid var(--glass-line);
+  background: var(--glass-3);
+  color: var(--text);
+  font: inherit; font-size: 12px;
+  transition: border-color 0.25s ease, background 0.25s ease;
+}
+.cat-search:focus {
+  outline: none; border-color: var(--accent); background: var(--glass-1);
+}
+
+/* Сетка карточек прокручивается ВНУТРИ блока: страница целиком
+   по-прежнему помещается в экран, как на главной */
+.cat-list {
+  flex: 1; min-height: 0; overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(184px, 1fr));
+  gap: 9px;
+  padding-right: 3px;
+  align-content: start;
+  scrollbar-width: thin;
+}
+.cat-list::-webkit-scrollbar { width: 5px; }
+.cat-list::-webkit-scrollbar-thumb {
+  background: var(--glass-line); border-radius: 3px;
+}
+
+.cat-card {
+  display: flex; flex-direction: column;
+  overflow: hidden;
+  animation: none;            /* в сетке из полусотни карточек волна
+                                 появления превращается в мельтешение */
+  transition: transform 0.3s var(--spring), border-color 0.25s ease,
+    box-shadow 0.3s var(--ease-soft);
+}
+.cat-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--accent);
+  box-shadow: var(--shadow-soft);
+}
+
+.cat-cover {
+  aspect-ratio: 4 / 3;
+  background-size: cover; background-position: center;
+  background-color: var(--glass-3);
+  border-bottom: 1px solid var(--glass-line);
+}
+.cat-cover-empty {
+  display: grid; place-items: center;
+  color: var(--text-soft); font-size: 22px; opacity: 0.55;
+}
+
+.cat-body {
+  display: flex; flex-direction: column; gap: 7px;
+  padding: 9px 10px 10px;
+  flex: 1;
+}
+.cat-head { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.cat-avatar {
+  width: 32px; height: 32px; flex: 0 0 32px;
+  border-radius: 10px;
+  display: grid; place-items: center;
+  object-fit: cover;
+  font-weight: 700; font-size: 14px; color: #fff;
+  background: linear-gradient(135deg, var(--accent), #7c3aed);
+}
+.cat-titles { min-width: 0; flex: 1; }
+.cat-name {
+  font-size: 12.5px; font-weight: 700;
+  display: flex; align-items: center; gap: 5px; min-width: 0;
+}
+.cat-meta {
+  display: flex; gap: 5px; align-items: center;
+  font-size: 10.5px; color: var(--text-soft); white-space: nowrap;
+}
+.cat-spec {
+  font-size: 10.5px; color: var(--text);
+  background: var(--glass-3);
+  border: 1px solid var(--glass-line);
+  border-radius: 999px;
+  padding: 3px 9px; align-self: flex-start;
+}
+.cat-foot {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 6px; margin-top: auto;
+}
+.cat-write { padding: 6px 12px; font-size: 11.5px; }
+
+/* ================= КОНСТРУКТОР-БАННЕР ================= */
+.cb { position: relative; display: flex; min-height: 0; }
+
+.cb-frame {
+  position: relative;
+  flex: 1;
+  border-radius: 22px;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--glass-2), var(--glass-3));
+  /* Размытия фона здесь НЕТ намеренно: под рамкой лежит непрозрачный
+     3D-холст, размывать нечего — виден только тонкий кант по радиусу.
+     Зато размытие стоит дорого и отбирает GPU у самой сцены, которая
+     рядом считает мебель */
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--shadow-soft), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  /* ВЫСОТУ ЗАДАЁТ ЭКРАН, А НЕ ПРОПОРЦИЯ (правка автор проекта, этап 5).
+     Раньше стояло `aspect-ratio: 16/10`: на широком мониторе баннер
+     вырастал выше окна и толкал рекламу вниз. Теперь баннер занимает
+     ровно ту высоту, что осталась от шапки и рекламы, и три блока
+     главной стоят ровно от верха до низа */
+  min-height: 0;
+  /* ⚠️ НИКАКОГО transform НА РАМКЕ. Он масштабирует 3D-холст внутри —
+     см. объяснение у .cb-stage ниже. Отвечаем на наведение только
+     тенью и контуром: они рисуются композитором и холста не касаются */
+  transition:
+    box-shadow 0.5s var(--ease-soft),
+    border-color 0.35s ease;
+}
+
+.cb-hover:not(.cb-open) .cb-frame {
+  box-shadow: var(--shadow-lift), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  border-color: var(--accent);
+}
+
+/* ================================================================
+ * ⛔ НА ЭТОМ БЛОКЕ НЕТ И НЕ ДОЛЖНО БЫТЬ НИ transform, НИ filter.
+ *
+ * ЗДЕСЬ ЛЕЖИТ ЖИВОЙ WEBGL-ХОЛСТ, И ЭТО МЕНЯЕТ ПРАВИЛА. Раньше стояло
+ * `transform: scale(1.02)`, а на наведение — `scale(1.045)` с
+ * подписью «лёгкий наезд камеры». Выглядело безобидно, а стоило нам
+ * трёх заходов на один и тот же баг:
+ *
+ *   1. Клиент видел, как конструктор «сам приближается». Никакой
+ *      камеры там не было — это растягивался сам холст.
+ *   2. Движок 3D меряет свой контейнер по видимым размерам, а их
+ *      transform как раз и меняет. Пока шла полусекундная анимация,
+ *      размер плыл: сцена рисовалась в буфер не той величины и с не
+ *      теми пропорциями кадра. Мебель то раздувало, то срезало.
+ *   3. Растянутый холст — это растянутая картинка, а не более крупная
+ *      мебель. Пиксели мылятся, кромки рвутся. Для конструктора, где
+ *      клиент оценивает миллиметры, это прямой обман.
+ *
+ * Витрина обязана быть НЕПОДВИЖНОЙ и ЧЁТКОЙ. Хочется отклика на
+ * наведение — отвечаем рамкой, тенью, надписью: они лежат СНАРУЖИ
+ * холста и ему не мешают.
+ * ================================================================ */
+.cb-stage {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;   /* в витрине клик обязан попасть в кнопку */
+}
+/* В раскрытом виде сцена ловит мышь: клиент крутит мебель.
+   Сбрасывать transform/filter больше не нужно — их здесь нет вовсе */
+.cb-open .cb-stage { pointer-events: auto; }
+.cb-stage .app { height: 100%; }
+
+/* --- Прозрачная кнопка поверх витрины --- */
+.cb-cta {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border: none;
+  cursor: pointer;
+  color: #fff;
+  text-align: center;
+  padding: 26px;
+  font: inherit;
+  /* МЕБЕЛЬ ГЛАВНЕЕ НАДПИСИ (правка автор проекта, этап 5).
+     Раньше поверх сцены лежало сплошное матовое стекло: серая пелена
+     закрывала больше половины конструктора, и клиент видел текст
+     вместо мебели. Теперь затемнение — только полоса снизу, под самой
+     надписью, а верхние две трети кадра чистые. Читаемость текста
+     держит не пелена, а тень у букв. */
+  justify-content: flex-end;
+  padding: 26px 26px 30px;
+  /* Затемнение кончается на 40% высоты — значит ровно 60% кадра
+     остаются чистой мебелью, как и просил автор проекта */
+  background: linear-gradient(
+    to top,
+    rgba(8, 13, 26, 0.74) 0%,
+    rgba(8, 13, 26, 0.44) 14%,
+    rgba(8, 13, 26, 0.12) 28%,
+    rgba(8, 13, 26, 0) 40%);
+  transition: background 0.55s var(--ease-soft), opacity 0.4s ease;
+}
+/* Наведение — стекло проясняется, мебель проступает. Это и есть
+   обещание: «нажми, и всё это будет твоим» */
+.cb-hover .cb-cta {
+  background: linear-gradient(
+    to top,
+    rgba(8, 13, 26, 0.62) 0%,
+    rgba(8, 13, 26, 0.30) 13%,
+    rgba(8, 13, 26, 0.05) 26%,
+    rgba(8, 13, 26, 0) 38%);
+}
+
+.cb-cta-title {
+  font-size: clamp(22px, 2.6vw, 38px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.5);
+  transition: transform 0.55s var(--spring), letter-spacing 0.5s var(--ease-soft);
+}
+.cb-hover .cb-cta-title {
+  transform: translateY(-5px);
+  letter-spacing: -0.005em;
+}
+
+.cb-cta-sub {
+  font-size: clamp(12px, 1.2vw, 15px);
+  opacity: 0.94;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.55);
+  transition: opacity 0.4s ease;
+}
+.cb-cta-note {
+  font-size: clamp(11px, 1vw, 13px);
+  opacity: 0.72;
+  max-width: 34em;
+  transition: opacity 0.4s ease;
+}
+.cb-hover .cb-cta-note { opacity: 0.9; }
+
+.cb-cta-go {
+  margin-top: 8px;
+  padding: 12px 26px;
+  border-radius: 15px;
+  font-size: 14px;
+  font-weight: 700;
+  background: linear-gradient(135deg,
+    rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.10));
+  backdrop-filter: blur(10px) saturate(150%);
+  -webkit-backdrop-filter: blur(10px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  transition: transform 0.4s var(--spring), box-shadow 0.4s var(--ease-soft),
+    background 0.35s ease;
+}
+.cb-hover .cb-cta-go {
+  transform: translateY(-3px) scale(1.03);
+  background: linear-gradient(135deg,
+    rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.16));
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+/* --- Раскрытие на весь браузер --- */
+.cb-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(8, 12, 20, 0.42);
+  backdrop-filter: blur(10px) saturate(130%);
+  -webkit-backdrop-filter: blur(10px) saturate(130%);
+  animation: cb-fade 0.42s var(--ease-soft);
+}
+@keyframes cb-fade { from { opacity: 0; } to { opacity: 1; } }
+
+.cb-open .cb-frame {
+  position: fixed;
+  inset: 14px;
+  z-index: 100;
+  aspect-ratio: auto;
+  border-radius: 20px;
+  box-shadow: 0 40px 100px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  /* Раскрытие — только проявление. Масштаб здесь тоже был: холст на
+     полсекунды растягивался из 96,5%, движок мерил его в движении и
+     успевал собрать сцену не того размера. Прозрачность безопасна —
+     она не трогает геометрию */
+  animation: cb-expand 0.32s var(--ease-soft);
+}
+@keyframes cb-expand {
+  from { opacity: 0.35; }
+  to   { opacity: 1; }
+}
+
+.embed-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 15px;
+  border-bottom: 1px solid var(--glass-line);
+  background: var(--glass-2);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+}
+.embed-bar .subtitle { flex: 1; font-size: 13px; color: var(--text-soft); }
+.embed-close { font-size: 16px; }
+
+.app-embedded { height: 100%; background: transparent; }
+.app-banner .center { padding: 0; }
+
+/* ================= ИСПОЛНИТЕЛИ (один столб) ================= */
+.performers {
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  min-height: 0;              /* иначе прокрутка внутри не сработает */
+  overflow: hidden;
+}
+
+.pf-block {
+  flex: 1 1 50%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 9px 10px 4px;
+}
+
+.pf-block-head,
+.perf-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.col-title {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-soft);
+}
+
+.perf-count {
+  font-size: 11px;
+  font-weight: 700;
+  min-width: 20px;
+  text-align: center;
+  padding: 2px 7px;
+  border-radius: 8px;
+  color: var(--accent);
+  background: var(--glass-3);
+  border: 1px solid var(--glass-line);
+}
+
+/* Списки прокручиваются внутри: высота столба привязана к конструктору,
+   и расти вниз ему нельзя — линия должна остаться ровной */
+.perf-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-right: 2px;
+  scrollbar-width: thin;
+}
+.perf-list::-webkit-scrollbar { width: 5px; }
+.perf-list::-webkit-scrollbar-thumb {
+  background: var(--glass-line); border-radius: 3px;
+}
+
+/* --- Слайдер витрины: один слайд на экране --- */
+.pf-nav { display: flex; align-items: center; gap: 6px; }
+.pf-arrow {
+  width: 26px; height: 26px;
+  display: grid; place-items: center;
+  border-radius: 9px;
+  border: 1px solid var(--glass-line);
+  background: var(--glass-3);
+  color: var(--text);
+  font-size: 17px; line-height: 1;
+  cursor: pointer;
+  transition: transform 0.3s var(--spring), border-color 0.25s ease,
+    background 0.25s ease;
+}
+.pf-arrow:hover:not(:disabled) {
+  border-color: var(--accent); background: var(--glass-1);
+  transform: scale(1.08);
+}
+.pf-arrow:disabled { opacity: 0.35; cursor: default; }
+
+/* Заголовок блока — своей плашкой, как в образце: он отделяет одну
+   роль от другой сильнее, чем просто строчка текста */
+.pf-block-head {
+  padding: 9px 12px;
+  border-radius: 14px;
+  background: var(--glass-3);
+  border: 1px solid var(--glass-line);
+}
+
+.pf-viewport { flex: 1; min-height: 0; display: flex; padding-top: 9px; }
+
+.pf-slide {
+  flex: 1; min-width: 0;
+  display: flex; flex-direction: column; gap: 8px;
+  animation: rise 0.42s var(--spring) both;
+}
+
+/* ВЕРХНЯЯ СТРОКА: визитка слева, работы справа.
+   Обе части фиксированной высоты — раньше галерея тянулась флексом и
+   наезжала на текст, когда высоты не хватало */
+.pf-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 8px;
+  align-items: stretch;
+}
+@media (max-width: 1180px) {
+  .pf-top { grid-template-columns: 1fr; }
+}
+
+.pf-card {
+  display: flex; align-items: center; gap: 9px;
+  min-width: 0;
+  padding: 7px 9px;
+  border-radius: 14px;
+  background: var(--glass-3);
+  border: 1px solid var(--glass-line);
+}
+
+.pf-avatar {
+  width: 42px; height: 42px; flex: 0 0 42px;
+  border-radius: 12px;
+  display: grid; place-items: center;
+  object-fit: cover;
+  font-weight: 700; font-size: 17px; color: #fff;
+  background: linear-gradient(135deg, var(--accent), #7c3aed);
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.pf-titles { min-width: 0; flex: 1; }
+.pf-name {
+  font-size: 14px; font-weight: 700;
+  display: flex; align-items: center; gap: 6px;
+  min-width: 0;
+}
+/* Длинное имя обрезается многоточием, а не ломает карточку */
+.pf-nametext {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pf-meta {
+  display: flex; gap: 6px; align-items: center;
+  font-size: 11.5px; color: var(--text-soft);
+  white-space: nowrap;
+}
+.pf-city { overflow: hidden; text-overflow: ellipsis; }
+
+/* Полоса работ: три кадра в ряд */
+.pf-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  min-width: 0;
+}
+.pf-shot {
+  min-width: 0;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  border-radius: 12px;
+  background-size: cover; background-position: center;
+  background-color: var(--glass-3);
+  border: 1px solid var(--glass-line);
+  cursor: pointer;
+  transition: transform 0.34s var(--spring), border-color 0.25s ease,
+    box-shadow 0.34s var(--ease-soft);
+}
+.pf-shot:hover {
+  transform: translateY(-3px) scale(1.03);
+  border-color: var(--accent);
+  box-shadow: var(--shadow-soft);
+}
+
+.pf-strip-empty {
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  border: 1px dashed var(--glass-edge);
+  border-radius: 12px;
+  color: var(--text-soft);
+  font-size: 11.5px; text-align: center;
+  min-height: 62px;
+}
+.pf-camera { font-size: 20px; opacity: 0.6; }
+
+.pf-spec {
+  font-size: 11.5px; color: var(--text);
+  background: var(--glass-3);
+  border: 1px solid var(--glass-line);
+  border-radius: 999px;
+  padding: 4px 12px; align-self: flex-start;
+}
+.pf-about {
+  margin: 0; font-size: 12px; line-height: 1.45; color: var(--text-soft);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.pf-foot {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; margin-top: auto;
+}
+.pf-orders { font-size: 11.5px; color: var(--text-soft); }
+.pf-orders b { font-size: 15px; color: var(--text); }
+.pf-write { padding: 8px 18px; font-size: 12.5px; }
+
+.pf-block-foot {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; padding-top: 6px;
+}
+.pf-dots { display: flex; gap: 5px; }
+.pf-dot {
+  width: 7px; height: 7px; padding: 0;
+  border-radius: 50%;
+  border: none;
+  background: var(--glass-edge);
+  cursor: pointer;
+  transition: transform 0.3s var(--spring), background 0.25s ease;
+}
+.pf-dot:hover { transform: scale(1.3); }
+.pf-dot.active { background: var(--accent); transform: scale(1.25); }
+
+/* --- Работа во весь экран --- */
+.lightbox {
+  position: fixed; inset: 0; z-index: 300;
+  display: grid; place-items: center;
+  padding: 24px;
+  background: rgba(8, 12, 20, 0.72);
+  backdrop-filter: blur(12px) saturate(120%);
+  -webkit-backdrop-filter: blur(12px) saturate(120%);
+  animation: cb-fade 0.28s var(--ease-soft);
+}
+.lightbox-frame {
+  margin: 0;
+  max-width: min(1100px, 92vw);
+  display: flex; flex-direction: column; gap: 10px;
+  animation: dialog-in 0.4s var(--spring);
+}
+.lightbox-frame img {
+  max-width: 100%; max-height: 76vh;
+  border-radius: 16px;
+  object-fit: contain;
+  background: #fff;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
+}
+.lightbox-frame figcaption {
+  display: flex; align-items: center; justify-content: center; gap: 12px;
+  color: #fff; font-size: 12.5px;
+}
+.lightbox-close {
+  position: absolute; top: 18px; right: 20px;
+  width: 34px; height: 34px; padding: 0;
+  border-radius: 11px; border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff; font-size: 15px; cursor: pointer;
+}
+.lightbox-close:hover { background: rgba(255, 255, 255, 0.22); }
+
+/* Разделитель между производителями и мастерами — светящаяся линия */
+.perf-divider {
+  height: 1px;
+  margin: 2px 12px;
+  background: linear-gradient(90deg,
+    transparent, var(--glass-edge) 20%, var(--glass-edge) 80%, transparent);
+}
+
+.perf-card {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 10px;
+  cursor: pointer;
+  transition: transform 0.34s var(--spring), border-color 0.25s ease,
+    background 0.25s ease, box-shadow 0.34s var(--ease-soft);
+}
+.perf-card:hover {
+  transform: translateX(3px) scale(1.012);
+  border-color: var(--accent);
+  background: var(--glass-1);
+  box-shadow: var(--shadow-soft);
+}
+
+.perf-avatar {
+  width: 36px; height: 36px; flex: 0 0 36px;
+  border-radius: 12px;
+  display: grid; place-items: center;
+  font-weight: 700; font-size: 15px; color: #fff;
+  background: linear-gradient(135deg, var(--accent), #7c3aed);
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.perf-body { min-width: 0; flex: 1; }
+.perf-name {
+  font-size: 13px; font-weight: 600;
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+}
+.perf-top {
+  font-size: 8.5px; font-weight: 800;
+  text-transform: uppercase; letter-spacing: 0.03em;
+  padding: 2px 6px; border-radius: 7px;
+  color: #7c2d12;
+  background: linear-gradient(135deg, #fde68a, #fbbf24);
+  box-shadow: 0 2px 8px rgba(251, 191, 36, 0.4);
+}
+.perf-meta {
+  display: flex; gap: 8px; align-items: center;
+  font-size: 11px; color: var(--text-soft);
+}
+.perf-stars { color: #f59e0b; letter-spacing: 0.5px; }
+
+.perf-orders {
+  display: flex; flex-direction: column; align-items: center;
+  line-height: 1.1; flex: 0 0 auto;
+}
+.perf-orders b { font-size: 14px; }
+.perf-orders small { font-size: 9px; color: var(--text-soft); }
+
+.col-empty {
+  font-size: 12px; color: var(--text-soft);
+  padding: 16px 0; text-align: center;
+}
+.col-more {
+  font-size: 11.5px; color: var(--accent);
+  text-decoration: none; padding: 7px 2px 0;
+  transition: transform 0.3s var(--spring);
+  display: inline-block;
+}
+.col-more:hover { transform: translateX(3px); }
+
+/* ================= ЧАТ ================= */
+.chat-panel {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 14px; min-height: 0;
+}
+.chat-body { flex: 1; display: grid; place-items: center; min-height: 0; }
+
+.chat-locked { text-align: center; font-size: 12px; color: var(--text-soft); }
+.chat-locked p { margin: 6px 0; }
+.chat-lock-icon {
+  font-size: 30px; margin-bottom: 6px;
+  animation: float 3.4s ease-in-out infinite;
+}
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+.chat-why { opacity: 0.8; font-size: 11px; max-width: 22em; margin: 0 auto; }
+.chat-locked .primary-btn { margin-top: 12px; }
+
+/* --- Рабочая переписка --- */
+.chat-head { display: flex; align-items: center; gap: 8px; }
+.chat-back {
+  width: 22px; height: 22px; padding: 0;
+  display: grid; place-items: center;
+  border-radius: 8px; border: 1px solid var(--glass-line);
+  background: var(--glass-3); color: var(--text);
+  font-size: 16px; line-height: 1; cursor: pointer;
+}
+.chat-back:hover { border-color: var(--accent); }
+
+.chat-threads {
+  flex: 1; min-height: 0; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 5px;
+  scrollbar-width: thin;
+}
+.chat-thread {
+  display: flex; align-items: center; gap: 9px;
+  padding: 8px 9px; text-align: left;
+  border-radius: 13px;
+  border: 1px solid var(--glass-line);
+  background: var(--glass-3);
+  color: var(--text); font: inherit;
+  cursor: pointer;
+  transition: transform 0.3s var(--spring), border-color 0.25s ease;
+}
+.chat-thread:hover { transform: translateX(3px); border-color: var(--accent); }
+.chat-face {
+  width: 30px; height: 30px; flex: 0 0 30px;
+  border-radius: 10px;
+  display: grid; place-items: center;
+  object-fit: cover;
+  font-weight: 700; font-size: 13px; color: #fff;
+  background: linear-gradient(135deg, var(--accent), #7c3aed);
+}
+.chat-thread-body { min-width: 0; flex: 1; display: flex;
+  flex-direction: column; line-height: 1.25; }
+.chat-thread-body b { font-size: 12.5px; }
+.chat-thread-body small {
+  font-size: 11px; color: var(--text-soft);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.chat-badge {
+  min-width: 18px; padding: 1px 6px;
+  border-radius: 9px; text-align: center;
+  font-size: 10.5px; font-weight: 700; color: #fff;
+  background: var(--accent);
+}
+
+/* Лента сообщений: своё справа, чужое слева — как в мессенджере,
+   переучивать человека мы не вправе */
+.chat-feed {
+  flex: 1; min-height: 0; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 6px;
+  padding-right: 2px;
+  scrollbar-width: thin;
+}
+.chat-msg {
+  max-width: 88%;
+  align-self: flex-start;
+  display: flex; align-items: flex-end; gap: 6px;
+  padding: 7px 11px;
+  border-radius: 14px 14px 14px 5px;
+  background: var(--glass-3);
+  border: 1px solid var(--glass-line);
+  font-size: 12.5px;
+  animation: rise 0.32s var(--spring) both;
+}
+.chat-msg.mine {
+  align-self: flex-end;
+  border-radius: 14px 14px 5px 14px;
+  background: linear-gradient(135deg, var(--accent), #4f7cf7);
+  border-color: transparent;
+  color: #fff;
+}
+.chat-text { white-space: pre-wrap; word-break: break-word; }
+.chat-time { font-size: 9.5px; opacity: 0.65; flex: 0 0 auto; }
+.chat-empty {
+  font-size: 11.5px; color: var(--text-soft);
+  text-align: center; padding: 14px 6px;
+}
+.chat-error { font-size: 11.5px; color: #dc2626; }
+
+.chat-input-row { display: flex; gap: 6px; }
+.chat-input {
+  flex: 1; min-width: 0;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--glass-line);
+  background: var(--glass-3);
+  color: var(--text);
+  font: inherit; font-size: 12px;
+  transition: border-color 0.25s ease, background 0.25s ease;
+}
+.chat-input:focus {
+  outline: none; border-color: var(--accent); background: var(--glass-1);
+}
+.chat-input:disabled { opacity: 0.5; }
+
+/* ================= РЕКЛАМА ================= */
+.ad-section { padding: 0 18px; display: flex; flex-direction: column; gap: 10px; }
+
+.ad-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap;
+}
+.place-btn small { color: var(--text-soft); font-size: 11px; }
+
+.ad-row {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
+}
+@media (max-width: 1180px) {
+  .ad-row { grid-template-columns: repeat(3, 1fr); }
+}
+@media (max-width: 700px) {
+  .ad-row { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* Площадь под настоящий мини-баннер: картинка + название + цена.
+   Узкая полоска читалась бы как «серый прямоугольник» и не продалась */
+.ad-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  /* Высота подстраивается под экран: на ноутбуке 13" полноразмерный
+     баннер съедал конструктор, на 4K оставалась дыра. clamp держит
+     слот читаемым и при этом не выпихивает страницу за экран */
+  min-height: clamp(118px, 17vh, 200px);
+  padding: 12px;
+  text-decoration: none;
+  color: var(--text);
+  transition: transform 0.36s var(--spring), border-color 0.25s ease,
+    box-shadow 0.36s var(--ease-soft), background 0.25s ease;
+}
+.ad-slot:hover {
+  transform: translateY(-5px) scale(1.014);
+  border-color: var(--accent);
+  background: var(--glass-1);
+  box-shadow: var(--shadow-lift);
+}
+
+.ad-image {
+  flex: 1;
+  min-height: 62px;
+  border-radius: 12px;
+  background-size: cover;
+  background-position: center;
+  background-color: var(--glass-3);
+}
+.ad-title { font-size: 13px; font-weight: 600; }
+.ad-price { font-size: 13px; font-weight: 700; color: var(--accent); }
+.ad-shop { font-size: 11px; color: var(--text-soft); }
+
+/* Пустой слот — приглашение, а не дырка */
+.ad-empty {
+  align-items: center;
+  justify-content: center;
+  border-style: dashed;
+  color: var(--text-soft);
+  text-align: center;
+}
+.ad-plus {
+  font-size: 26px; font-weight: 300;
+  width: 42px; height: 42px;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  border: 1px dashed var(--glass-edge);
+  transition: transform 0.4s var(--spring), color 0.25s ease,
+    border-color 0.25s ease;
+}
+.ad-slot:hover .ad-plus {
+  transform: rotate(90deg) scale(1.1);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.ad-label { font-size: 12.5px; font-weight: 600; }
+.ad-geo { font-size: 11px; opacity: 0.75; }
+.ad-cta { font-size: 11px; color: var(--accent); opacity: 0.9; }
+
+/* ================= ДИАЛОГ ВЫБОРА МЕСТА ================= */
+.dialog-backdrop {
+  position: fixed; inset: 0; z-index: 200;
+  display: grid; place-items: center;
+  padding: 18px;
+  background: rgba(8, 12, 20, 0.42);
+  backdrop-filter: blur(10px) saturate(130%);
+  -webkit-backdrop-filter: blur(10px) saturate(130%);
+  animation: cb-fade 0.32s var(--ease-soft);
+}
+.dialog {
+  width: min(860px, 100%);
+  max-height: min(80vh, 640px);
+  display: flex; flex-direction: column; gap: 12px;
+  padding: 18px;
+  animation: dialog-in 0.44s var(--spring);
+}
+@keyframes dialog-in {
+  from { opacity: 0; transform: translateY(16px) scale(0.97); }
+  to   { opacity: 1; transform: none; }
+}
+.dialog-head {
+  display: flex; align-items: center; justify-content: space-between;
+}
+.dialog-head h2 { margin: 0; font-size: 17px; }
+.dialog-note { margin: 0; font-size: 12px; color: var(--text-soft); }
+
+.dialog-cols {
+  display: grid; grid-template-columns: repeat(3, 1fr);
+  gap: 10px; min-height: 0; flex: 1;
+}
+@media (max-width: 700px) {
+  .dialog-cols { grid-template-columns: 1fr; }
+}
+.dialog-col { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.dialog-label {
+  font-size: 11px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.04em; color: var(--text-soft);
+}
+.dialog-list {
+  flex: 1; min-height: 0; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 3px;
+  padding-right: 2px;
+  scrollbar-width: thin;
+}
+.dialog-item {
+  text-align: left;
+  padding: 8px 11px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  font: inherit; font-size: 12.5px;
+  cursor: pointer;
+  transition: background 0.22s ease, border-color 0.22s ease,
+    transform 0.28s var(--spring);
+}
+.dialog-item:hover { background: var(--glass-3); transform: translateX(2px); }
+.dialog-item.active {
+  background: var(--glass-1);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.dialog-empty { font-size: 11px; color: var(--text-soft); padding: 8px 11px; }
+.dialog-foot { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* ================= ВХОД И ПРОФИЛЬ ================= */
+/* Чип пользователя — это КНОПКА входа в кабинет, а не строка с именем.
+   Курсор и отклик на наведение обязаны об этом говорить: иначе человек
+   не догадается, что по имени можно нажать */
+.user-chip {
+  padding: 5px 11px 5px 6px; gap: 9px;
+  cursor: pointer; text-align: left;
+  font: inherit;
+}
+.user-chip:hover { border-color: var(--accent); }
+.user-photo,
+.user-letter {
+  width: 30px; height: 30px; flex: 0 0 30px;
+  border-radius: 10px;
+  display: grid; place-items: center;
+  object-fit: cover;
+  font-weight: 700; font-size: 14px; color: #fff;
+  background: linear-gradient(135deg, var(--accent), #7c3aed);
+}
+.user-info { display: flex; flex-direction: column; line-height: 1.2; }
+.user-info b { font-size: 12.5px; }
+.user-info small { font-size: 10px; color: var(--text-soft); }
+
+.login-dialog { width: min(460px, 100%); max-height: none; }
+.login-steps { display: flex; flex-direction: column; gap: 12px; }
+.login-list {
+  margin: 0; padding-left: 20px;
+  font-size: 13px; line-height: 1.7; color: var(--text);
+}
+.login-tg { text-align: center; text-decoration: none; padding: 12px 18px; }
+.login-bot {
+  margin: 0; text-align: center;
+  font-size: 12px; color: var(--text-soft);
+}
+
+/* Живая точка: человеку видно, что сайт ждёт, а не завис */
+.login-waiting {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  font-size: 12px; color: var(--text-soft);
+}
+.login-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--accent);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 0.35; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+
+/* Ссылку видно целиком: Telegram может стоять на другом устройстве */
+.login-link {
+  display: block;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--glass-3);
+  border: 1px solid var(--glass-line);
+  font-size: 10.5px;
+  color: var(--text-soft);
+  word-break: break-all;
+}
+.login-error { font-size: 13px; color: #dc2626; margin: 0; }
+
+/* ================= ДОСТУПНОСТЬ =================
+ * Кому анимации мешают (укачивает, слабое железо) — система сообщает
+ * об этом сама. Уважаем: выключаем движение, оставляем сам интерфейс.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ================= КАБИНЕТ ИСПОЛНИТЕЛЯ =================
+ * Работы стоят ПЕРВЫМИ и занимают больше места, чем анкета: на
+ * витрине мастера продают фото, а не поля формы.
+ */
+.cabinet { width: min(900px, 100%); }
+/* Список людей в 900 px тесен: там роль, кнопки и статус в одной
+   строке. Диалог растягиваем, но не на весь экран — иначе теряется
+   ощущение окна поверх сайта */
+.cabinet:has(.ppl-panel) { width: min(1100px, 100%); max-height: min(86vh, 760px); }
+
+.cabinet-warn {
+  margin: 0;
+  padding: 9px 13px;
+  border-radius: 12px;
+  font-size: 12px;
+  color: #92400e;
+  background: rgba(251, 191, 36, 0.18);
+  border: 1px solid rgba(251, 191, 36, 0.5);
+}
+
+.cabinet-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(260px, 1fr);
+  gap: 16px;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+@media (max-width: 760px) {
+  .cabinet-body { grid-template-columns: 1fr; }
+}
+
+.cabinet-label {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 11px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--text-soft);
+}
+
+.shot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.shot {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  border-radius: 12px;
+  background-size: cover; background-position: center;
+  background-color: var(--glass-3);
+  border: 1px solid var(--glass-line);
+}
+.shot-del {
+  position: absolute; top: 5px; right: 5px;
+  width: 22px; height: 22px; padding: 0;
+  display: grid; place-items: center;
+  border-radius: 8px; border: none;
+  background: rgba(8, 12, 20, 0.55);
+  color: #fff; font-size: 12px; cursor: pointer;
+  opacity: 0; transition: opacity 0.25s ease, background 0.25s ease;
+}
+.shot:hover .shot-del { opacity: 1; }
+.shot-del:hover { background: #dc2626; }
+
+.shot-add {
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 5px;
+  border-style: dashed;
+  color: var(--text-soft); font: inherit; font-size: 11.5px;
+  cursor: pointer;
+  transition: border-color 0.25s ease, color 0.25s ease;
+}
+.shot-add:hover { border-color: var(--accent); color: var(--accent); }
+.shot-add:disabled { opacity: 0.5; cursor: default; }
+
+.cabinet-form { display: flex; flex-direction: column; gap: 10px; }
+.cabinet-row { display: flex; gap: 10px; }
+.cabinet-row .cabinet-field { flex: 1; min-width: 0; }
+
+.cabinet-field { display: flex; flex-direction: column; gap: 4px; }
+.cabinet-field > span {
+  font-size: 11px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--text-soft);
+}
+.cabinet-field input,
+.cabinet-field select,
+.cabinet-field textarea {
+  padding: 9px 11px;
+  border-radius: 11px;
+  border: 1px solid var(--glass-line);
+  background: var(--glass-3);
+  color: var(--text);
+  font: inherit; font-size: 12.5px;
+  resize: vertical;
+  transition: border-color 0.25s ease, background 0.25s ease;
+}
+.cabinet-field input:focus,
+.cabinet-field select:focus,
+.cabinet-field textarea:focus {
+  outline: none; border-color: var(--accent); background: var(--glass-1);
+}
+
+.cabinet-check {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 12.5px; color: var(--text);
+}
+.cabinet-saved { flex: 1; font-size: 12px; color: #16a34a; }
+
+/* ================= КАБИНЕТ: ВКЛАДКИ И ЗАЯВКА ================= */
+.cabinet-tabs { display: flex; gap: 4px; flex: 1; margin-left: 14px; }
+.cabinet-tabs button {
+  padding: 6px 14px;
+  border-radius: 11px;
+  border: 1px solid var(--glass-line);
+  background: var(--glass-3);
+  color: var(--text-soft);
+  font: inherit; font-size: 12.5px; font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+.cabinet-tabs button:hover { border-color: var(--accent); }
+.cabinet-tabs button.active {
+  background: linear-gradient(135deg, var(--accent), #4f7cf7);
+  border-color: transparent; color: #fff;
+}
+
+/* Заявка клиента: одно решение на экран, без лишнего */
+.cabinet-apply {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 6px 2px 2px;
+}
+.cabinet-apply-title { margin: 0; font-size: 16px; }
+.cabinet-apply-btns { display: flex; gap: 10px; flex-wrap: wrap; }
+
+/* Выход — слева и приглушённый: это не то действие, которое человек
+   ищет, открывая кабинет, но оно должно быть на каждом экране */
+.cabinet-exit { margin-right: auto; color: var(--text-soft); }
+.cabinet-exit:hover { border-color: #dc2626; color: #dc2626; }
+
+/* ================= УПРАВЛЕНИЕ ЛЮДЬМИ ================= */
+.ppl-panel {
+  display: flex; flex-direction: column; gap: 10px;
+  min-height: 0; flex: 1;
+}
+
+/* Сводка: сколько кого и сколько ждёт решения. «Ждут» подсвечены —
+   это единственное число, ради которого владелец сюда заходит */
+.ppl-stats {
+  display: flex; flex-wrap: wrap; gap: 8px;
+  font-size: 11.5px; color: var(--text-soft);
+}
+.ppl-stats span {
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: var(--glass-3);
+  border: 1px solid var(--glass-line);
+}
+.ppl-stats b { font-size: 13px; color: var(--text); }
+.ppl-stats .hot {
+  border-color: rgba(180, 130, 20, 0.5);
+  background: rgba(255, 243, 205, 0.85);
+  color: #7a5a10;
+}
+.ppl-stats .hot b { color: #7a5a10; }
+
+.ppl-filters { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ppl-role-filter { flex: 0 0 auto; min-width: 150px; }
+
+.ppl-list {
+  flex: 1; min-height: 0; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 8px;
+  padding-right: 3px;
+  scrollbar-width: thin;
+}
+
+.ppl-card {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 10px 12px;
+  animation: none;      /* список правится по одному, волна тут лишняя */
+}
+.ppl-card.blocked { opacity: 0.6; }
+
+.ppl-head { display: flex; gap: 10px; align-items: center; }
+.ppl-face {
+  width: 36px; height: 36px; flex: 0 0 36px;
+  border-radius: 12px;
+  display: grid; place-items: center;
+  object-fit: cover;
+  font-weight: 700; font-size: 15px; color: #fff;
+  background: linear-gradient(135deg, var(--accent), #7c3aed);
+}
+.ppl-titles { min-width: 0; flex: 1; }
+.ppl-name {
+  font-size: 13.5px; font-weight: 700;
+  display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+}
+.ppl-meta {
+  display: flex; gap: 10px; flex-wrap: wrap;
+  font-size: 11px; color: var(--text-soft);
+}
+.ppl-role { font-weight: 700; color: var(--accent); }
+
+.ppl-tag {
+  font-size: 9px; font-weight: 800;
+  text-transform: uppercase; letter-spacing: 0.03em;
+  padding: 2px 7px; border-radius: 7px;
+}
+.ppl-tag.demo { background: var(--glass-3); color: var(--text-soft); }
+.ppl-tag.blocked { background: rgba(220, 38, 38, 0.15); color: #b91c1c; }
+
+/* Заявка — то, ради чего владелец открыл экран: выделяем */
+.ppl-apply {
+  padding: 7px 11px; border-radius: 11px;
+  font-size: 12.5px;
+  background: rgba(219, 234, 254, 0.9);
+  border: 1px solid rgba(37, 99, 235, 0.35);
+  color: #1e3a8a;
+}
+.ppl-warn {
+  padding: 6px 11px; border-radius: 11px;
+  font-size: 11.5px;
+  background: rgba(255, 243, 205, 0.85);
+  border: 1px solid rgba(180, 130, 20, 0.35);
+  color: #7a5a10;
+}
+
+.ppl-actions {
+  display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap;
+}
+.ppl-select { display: flex; flex-direction: column; gap: 3px; }
+.ppl-select > span {
+  font-size: 10px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--text-soft);
+}
+.ppl-select select {
+  padding: 7px 10px;
+  border-radius: 11px;
+  border: 1px solid var(--glass-line);
+  background: var(--glass-3);
+  color: var(--text);
+  font: inherit; font-size: 12.5px;
+}
+.ppl-actions .ghost-btn,
+.ppl-actions .primary-btn { padding: 8px 14px; font-size: 12px; }
+.ppl-block { margin-left: auto; }
+
+/* ================= КАБИНЕТ КАК СТРАНИЦА =================
+ * Слева меню разделов, справа содержимое. Разделы зависят от роли:
+ * у клиента одни инструменты, у мастера другие, у владельца третьи.
+ * Раньше это было модальное окно — в окно рабочее место не влезает
+ * ни по размеру, ни по смыслу.
+ */
+.site-main-cabinet { grid-template-columns: 1fr; }
+
+.cab-page {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  min-height: 0;
+  overflow: hidden;
+}
+@media (max-width: 900px) {
+  .cab-page { grid-template-columns: 1fr; }
+  .cab-menu { flex-direction: row; overflow-x: auto; }
+  .cab-who { display: none; }
+}
+
+.cab-menu {
+  display: flex; flex-direction: column; gap: 3px;
+  padding: 14px 10px;
+  border-right: 1px solid var(--glass-line);
+  min-height: 0; overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+/* Кто вошёл — сразу над разделами: человек должен видеть, в чьём
+   кабинете он находится, особенно если у него две учётные записи */
+.cab-who {
+  display: flex; align-items: center; gap: 9px;
+  padding: 6px 8px 12px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--glass-line);
+}
+.cab-face {
+  width: 38px; height: 38px; flex: 0 0 38px;
+  border-radius: 12px;
+  display: grid; place-items: center;
+  object-fit: cover;
+  font-weight: 700; font-size: 16px; color: #fff;
+  background: linear-gradient(135deg, var(--accent), #7c3aed);
+}
+.cab-who-text { min-width: 0; display: flex; flex-direction: column; }
+.cab-who-text b { font-size: 13px; }
+.cab-who-text small { font-size: 11px; color: var(--text-soft); }
+
+.cab-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  font: inherit; font-size: 13px; text-align: left;
+  cursor: pointer; white-space: nowrap;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+.cab-item:hover { background: var(--glass-3); }
+.cab-item.active {
+  background: linear-gradient(135deg, var(--accent), #4f7cf7);
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.28);
+}
+.cab-icon { font-size: 15px; width: 20px; text-align: center; }
+
+/* Выход внизу и приглушённый: он есть всегда, но не притягивает взгляд */
+.cab-exit { margin-top: auto; color: var(--text-soft); }
+.cab-exit:hover { background: rgba(220, 38, 38, 0.12); color: #b91c1c; }
+
+.cab-body {
+  min-height: 0; overflow-y: auto;
+  padding: 18px 22px 20px;
+  scrollbar-width: thin;
+}
+.cab-body::-webkit-scrollbar { width: 6px; }
+.cab-body::-webkit-scrollbar-thumb {
+  background: var(--glass-line); border-radius: 3px;
+}
+
+.cab-section {
+  display: flex; flex-direction: column; gap: 12px;
+  min-height: 0; height: 100%;
+}
+.cab-title {
+  margin: 0; font-size: 18px;
+  display: flex; align-items: center; gap: 10px;
+}
+.cab-subtitle { margin: 0; font-size: 15px; }
+
+/* Форма не растягивается на весь экран: строка ввода длиной в метр
+   неудобна — глаз теряет начало поля */
+.cab-form {
+  display: flex; flex-direction: column; gap: 12px;
+  max-width: 560px;
+}
+.cab-actions {
+  display: flex; align-items: center; gap: 12px;
+  margin-top: 2px;
+}
+
+.cab-apply {
+  margin-top: 6px; padding-top: 14px;
+  border-top: 1px solid var(--glass-line);
+  display: flex; flex-direction: column; gap: 10px;
+  max-width: 640px;
+}
+
+.cab-link { align-self: flex-start; text-decoration: none; }
+
+.cab-projects {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 9px;
+}
+.cab-project {
+  display: flex; flex-direction: column; gap: 3px;
+  padding: 11px 13px;
+  text-decoration: none; color: var(--text);
+  animation: none;
+  transition: transform 0.3s var(--spring), border-color 0.25s ease;
+}
+.cab-project:hover { transform: translateY(-2px); border-color: var(--accent); }
+.cab-project b { font-size: 13px; }
+.cab-project small { font-size: 11px; color: var(--text-soft); }
+
+/* Списки внутри разделов прокручиваются сами: страница целиком
+   по-прежнему помещается в экран */
+.cab-section .ppl-panel,
+.cab-section .chat-threads { min-height: 0; }

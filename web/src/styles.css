@@ -1,0 +1,866 @@
+* { box-sizing: border-box; margin: 0; }
+
+:root {
+  /* Светлая тема: матовое стекло в духе Apple —
+     сильный blur, высокая прозрачность, читаемый тёмный текст */
+  --text: #16212e;
+  --text-soft: #43536b;
+  --glass: rgba(255, 255, 255, 0.42);
+  --glass-strong: rgba(255, 255, 255, 0.6);
+  --glass-border: rgba(255, 255, 255, 0.55);
+  --card: rgba(255, 255, 255, 0.34);
+  --input-bg: rgba(255, 255, 255, 0.7);
+  --input-border: rgba(67, 83, 107, 0.25);
+  --divider: rgba(67, 83, 107, 0.16);
+  --accent: #2563eb;
+  --accent-2: #7c3aed;
+  --shadow: 0 8px 32px rgba(31, 51, 90, 0.18);
+  --header-bg: rgba(255, 255, 255, 0.35);
+  --header-text: #16212e;
+  --bg:
+    radial-gradient(1100px 600px at 15% -10%, #c7d8ff 0%, transparent 60%),
+    radial-gradient(900px 500px at 110% 20%, #e6d4ff 0%, transparent 55%),
+    radial-gradient(800px 600px at 50% 120%, #cdeee1 0%, transparent 55%),
+    linear-gradient(160deg, #eef3fb 0%, #e8ecf5 100%);
+}
+
+:root[data-theme="dark"] {
+  --text: #eef2f7;
+  --text-soft: #a8b4c4;
+  --glass: rgba(28, 34, 46, 0.5);
+  --glass-strong: rgba(40, 48, 62, 0.62);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --card: rgba(255, 255, 255, 0.06);
+  --input-bg: rgba(255, 255, 255, 0.08);
+  --input-border: rgba(255, 255, 255, 0.18);
+  --divider: rgba(255, 255, 255, 0.12);
+  --accent: #3b82f6;
+  --accent-2: #8b5cf6;
+  --shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+  --header-bg: rgba(15, 19, 28, 0.55);
+  --header-text: #eef2f7;
+  --bg:
+    radial-gradient(1100px 600px at 15% -10%, #1d2a45 0%, transparent 60%),
+    radial-gradient(900px 500px at 110% 20%, #2c2140 0%, transparent 55%),
+    radial-gradient(800px 600px at 50% 120%, #15302a 0%, transparent 55%),
+    linear-gradient(160deg, #10151f 0%, #151a26 100%);
+}
+
+body {
+  font-family: "Segoe UI", system-ui, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+  background-attachment: fixed;
+  transition: background 0.3s ease, color 0.3s ease;
+}
+
+.app { display: flex; flex-direction: column; height: 100vh; }
+
+header {
+  display: flex; align-items: baseline; gap: 16px;
+  padding: 12px 22px;
+  background: var(--header-bg);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+header h1 {
+  font-size: 18px; font-weight: 700; letter-spacing: 0.01em;
+  color: var(--header-text);
+}
+header .subtitle { font-size: 13px; color: var(--text-soft); flex: 1; }
+.theme-btn {
+  background: var(--card); border: 1px solid var(--glass-border);
+  border-radius: 10px; padding: 5px 10px; font-size: 15px;
+  cursor: pointer; line-height: 1;
+}
+.theme-btn:disabled { opacity: 0.6; cursor: default; }
+
+/* --- Переключатель языка --- */
+.lang-switch { position: relative; }
+.lang-drop {
+  position: absolute; top: calc(100% + 10px); right: 0; z-index: 45;
+  width: 190px; padding: 6px; border-radius: 12px;
+  display: flex; flex-direction: column; gap: 3px;
+}
+.lang-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 7px 10px; border-radius: 9px; cursor: pointer;
+  background: transparent; border: 1px solid transparent;
+  color: var(--text); font: inherit; font-size: 13px; text-align: left;
+}
+.lang-item:hover { background: var(--card); }
+.lang-item.current { border-color: var(--accent); }
+.lang-code {
+  font-size: 11px; font-weight: 700; color: var(--text-soft);
+  min-width: 26px;
+}
+/* Рисованный флаг (components/Flag.tsx). Эмодзи не годятся: в Windows
+   глифов флагов нет вовсе, и вместо картинки видны буквы «RU» */
+.flag {
+  display: block; flex: 0 0 auto;
+  border-radius: 3px;
+}
+.lang-current { font-size: 12.5px; }
+
+/* --- Мои проекты (шапка) --- */
+/* Список — выпадающий, а не отдельный экран: клиент не должен уходить
+   из конструктора, чтобы открыть другой проект */
+.projects-bar { position: relative; display: flex; gap: 8px; }
+.projects-drop {
+  position: absolute; top: calc(100% + 10px); right: 0; z-index: 40;
+  width: 340px; max-height: 60vh; overflow-y: auto;
+  padding: 12px; border-radius: 14px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.projects-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; font-size: 14px;
+}
+.project-row { display: flex; align-items: stretch; gap: 6px; }
+.project-open {
+  flex: 1; display: flex; flex-direction: column; gap: 2px;
+  text-align: left; padding: 8px 10px; cursor: pointer;
+  background: var(--card); border: 1px solid var(--glass-border);
+  border-radius: 10px; color: var(--text); font: inherit;
+}
+.project-open:hover { border-color: var(--accent); }
+.project-row.current .project-open { border-color: var(--accent); }
+.project-name { font-size: 13px; font-weight: 600; }
+.project-meta { font-size: 11px; color: var(--text-soft); }
+.project-del { align-self: stretch; }
+
+main {
+  flex: 1;
+  display: grid;
+  /* Смета убрана: конструктор занимает максимум места */
+  grid-template-columns: 290px 1fr;
+  gap: 12px;
+  padding: 12px;
+  min-height: 0;
+}
+
+/* ⚠️ ВИТРИНА: КОЛОНКИ НЕТ, ЕСТЬ ТОЛЬКО СЦЕНА.
+   В режиме баннера панель настроек не рендерится, но её колонка в
+   290 пикселей ОСТАВАЛАСЬ пустой — и сцена ужималась в узкую полосу
+   слева, а справа зиял пустой градиент. Мебель в этой полосе не
+   помещалась ни при каком ракурсе: клиент видел обрезок шкафа и
+   считал, что конструктор сломан. Никакая настройка камеры это не
+   лечила — лечится ровно одной строкой сетки. */
+.app-banner main {
+  grid-template-columns: 1fr;
+  gap: 0;
+  padding: 0;
+}
+
+/* Нижняя панель: общая цена материалов + PDF */
+.price-bar {
+  display: flex; align-items: center; gap: 14px;
+  padding: 10px 22px;
+  background: var(--header-bg);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-top: 1px solid var(--glass-border);
+  color: var(--text);
+  font-size: 14px;
+}
+.price-bar span { color: var(--text-soft); }
+.price-bar b { font-size: 17px; color: var(--accent); flex: 1; }
+.price-bar .footer-pdf {
+  width: auto; margin-top: 0; padding: 9px 18px; font-size: 13px;
+}
+
+/* --- Стеклянные панели --- */
+.panel {
+  background: var(--glass);
+  backdrop-filter: blur(28px) saturate(1.8);
+  -webkit-backdrop-filter: blur(28px) saturate(1.8);
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  padding: 16px;
+  overflow-y: auto;
+  box-shadow: var(--shadow);
+}
+.panel h2 {
+  font-size: 12px; text-transform: uppercase; letter-spacing: 0.09em;
+  color: var(--text-soft); font-weight: 700;
+  margin: 18px 0 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--divider);
+}
+.panel h2:first-child { margin-top: 0; }
+
+/* --- Тумблер сложности: Просто / Профи --- */
+.mode-switch {
+  display: flex; gap: 3px; margin-bottom: 10px;
+  background: var(--card); border-radius: 10px; padding: 3px;
+}
+.mode-switch button {
+  flex: 1; padding: 8px 4px;
+  background: transparent; border: none; border-radius: 8px;
+  font-size: 13px; font-weight: 700; color: var(--text-soft);
+  cursor: pointer; transition: all 0.15s ease;
+}
+.mode-switch button.active {
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: #fff; box-shadow: 0 3px 10px rgba(37, 99, 235, 0.3);
+}
+
+/* --- Поле размера: крупное число + кнопки −/+ --- */
+.size-field { margin-bottom: 12px; }
+.size-head {
+  display: flex; justify-content: space-between; align-items: baseline;
+  margin-bottom: 5px;
+}
+.size-label { font-size: 13.5px; font-weight: 600; color: var(--text); }
+.size-range { font-size: 11px; color: var(--text-soft); }
+.size-row {
+  display: flex; align-items: stretch; gap: 6px;
+}
+.size-btn {
+  width: 38px; flex: none;
+  background: var(--glass-strong); color: var(--text);
+  border: 1px solid var(--input-border); border-radius: 9px;
+  font-size: 19px; font-weight: 600; line-height: 1;
+  cursor: pointer; transition: background 0.12s ease;
+}
+.size-btn:hover:not(:disabled) { background: var(--accent); color: #fff; }
+.size-btn:disabled { opacity: 0.35; cursor: default; }
+.size-input {
+  flex: 1; min-width: 0; padding: 9px 8px;
+  border: 1px solid var(--input-border); border-radius: 9px;
+  background: var(--input-bg); color: var(--text);
+  font-size: 16px; font-weight: 600; text-align: center;
+}
+.size-unit {
+  display: flex; align-items: center;
+  font-size: 12px; color: var(--text-soft);
+}
+
+/* --- Выбор кнопками вместо выпадающего списка --- */
+.choice-block { margin-bottom: 12px; }
+.choice-label {
+  display: block; margin-bottom: 5px;
+  font-size: 13.5px; font-weight: 600; color: var(--text);
+}
+.choice-row { display: flex; flex-wrap: wrap; gap: 5px; }
+.choice {
+  flex: 1 1 auto; min-width: 62px; padding: 8px 10px;
+  background: var(--glass-strong);
+  border: 1px solid var(--input-border); border-radius: 9px;
+  font-size: 12.5px; font-weight: 600; color: var(--text-soft);
+  cursor: pointer; transition: all 0.15s ease;
+}
+.choice:hover { border-color: var(--accent); }
+.choice.active {
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  border-color: transparent; color: #fff;
+}
+
+/* --- Выбор декора: кнопка с текущим цветом + палитра --- */
+.decor-btn {
+  display: flex; align-items: center; gap: 9px; width: 100%;
+  padding: 7px 9px;
+  background: var(--glass-strong);
+  border: 1px solid var(--input-border); border-radius: 10px;
+  cursor: pointer; transition: all 0.15s ease;
+}
+.decor-btn:hover { border-color: var(--accent); }
+.decor-btn-name {
+  flex: 1; text-align: left;
+  font-size: 13px; font-weight: 600; color: var(--text);
+}
+.decor-btn-arrow { color: var(--text-soft); font-size: 11px; }
+.decor-swatch.big { width: 30px; height: 30px; border-radius: 7px; }
+
+.decor-palette {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px;
+  margin-top: 6px; padding: 7px;
+  background: var(--card);
+  border: 1px solid var(--glass-border); border-radius: 10px;
+  max-height: 260px; overflow-y: auto;
+}
+
+.decor-grid {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px;
+}
+.decor {
+  display: flex; align-items: center; gap: 7px;
+  padding: 5px 7px; text-align: left;
+  background: var(--glass-strong);
+  border: 1px solid var(--input-border); border-radius: 9px;
+  cursor: pointer; transition: all 0.15s ease;
+}
+.decor:hover { border-color: var(--accent); }
+.decor.active {
+  border-color: var(--accent); border-width: 2px;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+.decor-swatch {
+  width: 22px; height: 22px; flex: none; border-radius: 6px;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+}
+.decor-name {
+  font-size: 11.5px; font-weight: 600; color: var(--text);
+  line-height: 1.2;
+}
+
+/* --- Подсказка «нажми на секцию» --- */
+.pick-hint {
+  padding: 14px 12px; margin-top: 4px;
+  background: rgba(37, 99, 235, 0.08);
+  border: 1px dashed var(--accent);
+  border-radius: 10px;
+  font-size: 12.5px; line-height: 1.5; color: var(--text);
+  text-align: center;
+}
+
+/* --- Наполнение секции: сушилка, карго, брючница... --- */
+.accessory-block { margin-top: 10px; }
+.accessory-list { display: flex; flex-direction: column; gap: 4px; }
+.accessory {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 9px; text-align: left;
+  background: var(--glass-strong);
+  border: 1px solid var(--input-border); border-radius: 9px;
+  cursor: pointer; transition: all 0.15s ease;
+}
+.accessory:hover { border-color: var(--accent); }
+.accessory.active {
+  background: rgba(37, 99, 235, 0.12);
+  border-color: var(--accent);
+}
+.accessory-icon { font-size: 17px; flex: none; line-height: 1; }
+.accessory-text { flex: 1; min-width: 0; display: block; }
+.accessory-text b {
+  display: block; font-size: 12px; font-weight: 600; color: var(--text);
+  line-height: 1.25;
+}
+.accessory-text em {
+  display: block; font-size: 10.5px; font-style: normal;
+  color: var(--text-soft);
+}
+.accessory-mark {
+  flex: none; width: 20px; height: 20px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 6px; font-size: 13px; font-weight: 700;
+  background: var(--card); color: var(--text-soft);
+}
+.accessory.active .accessory-mark {
+  background: var(--accent); color: #fff;
+}
+
+/* Запасной выбор секции по номеру */
+.section-nums {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 5px;
+  margin-top: 8px;
+}
+.section-nums span { font-size: 11.5px; color: var(--text-soft); }
+.section-num {
+  width: 30px; height: 30px;
+  background: var(--glass-strong);
+  border: 1px solid var(--input-border); border-radius: 8px;
+  font-size: 13px; font-weight: 700; color: var(--text);
+  cursor: pointer; transition: all 0.15s ease;
+}
+.section-num:hover {
+  background: var(--accent); color: #fff; border-color: transparent;
+}
+
+/* --- Редактор выбранной секции --- */
+.section-editor {
+  margin-top: 6px; padding: 10px;
+  background: var(--card);
+  border: 1px solid var(--accent); border-radius: 12px;
+  box-shadow: 0 4px 16px rgba(37, 99, 235, 0.15);
+}
+.section-editor-head {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 8px;
+}
+.section-editor-head b { font-size: 14px; color: var(--text); }
+.close-btn {
+  width: 26px; height: 26px;
+  background: transparent; border: none; border-radius: 7px;
+  font-size: 20px; line-height: 1; color: var(--text-soft);
+  cursor: pointer;
+}
+.close-btn:hover { background: var(--glass-strong); color: var(--text); }
+
+/* Карточки пресетов наполнения */
+.preset-grid {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px;
+  margin-bottom: 10px;
+}
+.preset {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 10px 6px;
+  background: var(--glass-strong);
+  border: 1px solid var(--input-border); border-radius: 10px;
+  cursor: pointer; transition: all 0.15s ease;
+}
+.preset:hover { border-color: var(--accent); transform: translateY(-1px); }
+.preset.active {
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  border-color: transparent;
+}
+.preset.active .preset-name { color: #fff; }
+.preset-icon { font-size: 20px; line-height: 1; }
+.preset-name {
+  font-size: 11px; font-weight: 600; color: var(--text);
+  text-align: center; line-height: 1.25;
+}
+
+/* --- Вкладки комнат --- */
+.tabs {
+  display: flex; gap: 4px; margin-bottom: 8px;
+  background: var(--card);
+  border-radius: 10px; padding: 3px;
+}
+.tab {
+  flex: 1; padding: 7px 4px;
+  background: transparent; border: none; border-radius: 8px;
+  font-size: 13px; font-weight: 600; color: var(--text-soft);
+  cursor: pointer; transition: all 0.15s ease;
+}
+.tab.active {
+  background: var(--glass-strong); color: var(--text);
+  box-shadow: 0 2px 8px rgba(31, 51, 90, 0.12);
+}
+
+/* --- Чипы типов мебели --- */
+.chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
+.chip {
+  padding: 5px 11px;
+  background: var(--glass-strong);
+  border: 1px solid var(--input-border);
+  border-radius: 999px;
+  font-size: 12px; font-weight: 600; color: var(--text-soft);
+  cursor: pointer; transition: all 0.15s ease;
+}
+.chip.active {
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  border-color: transparent; color: #fff;
+  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.3);
+}
+
+/* --- Аккордеоны-группы --- */
+.group {
+  background: var(--card);
+  border: 1px solid var(--glass-border);
+  border-radius: 12px;
+  margin-bottom: 7px;
+  overflow: hidden;
+}
+.group summary {
+  padding: 8px 12px;
+  font-size: 12px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.07em;
+  color: var(--text-soft);
+  cursor: pointer; user-select: none;
+  list-style: none;
+}
+.group summary::-webkit-details-marker { display: none; }
+.group summary::after {
+  content: "▸"; float: right; transition: transform 0.15s ease;
+  color: var(--text-soft);
+}
+.group[open] summary::after { transform: rotate(90deg); }
+.group-body { padding: 2px 12px 10px; }
+
+/* --- Поля --- */
+.field { display: block; margin-bottom: 7px; font-size: 13px; }
+.field span { display: block; margin-bottom: 4px; font-weight: 600; color: var(--text); }
+.field-row { display: flex; gap: 8px; align-items: center; }
+.field-row input[type="range"] { flex: 1; }
+.field-row input[type="number"] {
+  width: 74px; padding: 5px 7px;
+  border: 1px solid var(--input-border); border-radius: 8px;
+  background: var(--glass-strong); color: var(--text);
+  font-size: 13px;
+}
+.field input[type="range"] { width: 100%; }
+.field select {
+  width: 100%; padding: 6px 8px;
+  border: 1px solid var(--input-border); border-radius: 8px;
+  background: var(--input-bg); color: var(--text);
+  font-size: 13px;
+}
+.field input[type="color"] {
+  width: 100%; height: 32px; padding: 2px;
+  border: 1px solid var(--input-border); border-radius: 8px;
+  background: var(--glass-strong); cursor: pointer;
+}
+
+/* Ползунки */
+input[type="range"] { accent-color: var(--accent); height: 18px; }
+
+/* --- Карточки секций --- */
+.sections-grid { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
+.section-card {
+  background: var(--card);
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  padding: 7px 10px; font-size: 12.5px;
+  display: flex; flex-direction: column; gap: 3px;
+  box-shadow: 0 2px 10px rgba(31, 51, 90, 0.08);
+}
+.section-card b { color: var(--text); }
+.section-card label { display: block; color: var(--text); }
+.section-card input[type="range"] { width: 100%; }
+.section-card select {
+  width: 100%; padding: 4px 6px; font-size: 12px;
+  border: 1px solid var(--input-border); border-radius: 7px;
+  background: var(--input-bg); color: var(--text);
+}
+
+.check {
+  display: flex; align-items: center; gap: 7px;
+  font-size: 13px; margin-bottom: 6px; color: var(--text);
+}
+.check input { accent-color: var(--accent); }
+
+/* --- Кнопки --- */
+.pdf-btn {
+  width: 100%; margin-top: 14px; padding: 11px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: #fff; font-weight: 700; letter-spacing: 0.01em;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 12px; cursor: pointer; font-size: 14px;
+  box-shadow: 0 6px 20px rgba(37, 99, 235, 0.35);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.pdf-btn:hover { transform: translateY(-1px); box-shadow: 0 8px 24px rgba(37, 99, 235, 0.45); }
+.pdf-btn:disabled { opacity: 0.6; cursor: wait; transform: none; }
+
+.rotate-btn {
+  width: 100%; padding: 9px;
+  background: var(--glass-strong);
+  color: var(--text); font-weight: 600;
+  border: 1px solid var(--input-border);
+  border-radius: 10px; cursor: pointer; font-size: 13px;
+  margin-bottom: 8px;
+  transition: background 0.12s ease;
+}
+.rotate-btn:hover { background: rgba(255, 255, 255, 0.9); }
+
+/* --- Сцена --- */
+.center { display: flex; flex-direction: column; min-width: 0; position: relative; }
+.scene-wrap {
+  flex: 1; border-radius: 16px; overflow: hidden; position: relative;
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow);
+}
+/* Холст всегда во весь контейнер. Размеры ему выставляет сам движок
+   после замера, но если замер запоздал (первый кадр, скрытая вкладка),
+   без этих строк остаётся холст 300×150 по умолчанию — сцена в углу */
+.scene-wrap canvas { display: block; width: 100%; height: 100%; }
+
+/* --- Панель просмотра на сцене: виды, фасады, размеры --- */
+.view-bar {
+  position: absolute; top: 10px; right: 10px; z-index: 6;
+  display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px;
+  max-width: calc(100% - 20px);
+}
+.view-group {
+  display: flex; gap: 2px; padding: 3px;
+  background: rgba(22, 33, 46, 0.62);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 10px;
+}
+.view-group button {
+  padding: 6px 10px;
+  background: transparent; border: none; border-radius: 7px;
+  font-size: 12px; font-weight: 600; color: rgba(255, 255, 255, 0.75);
+  cursor: pointer; white-space: nowrap;
+  transition: all 0.15s ease;
+}
+.view-group button:hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
+.view-group button.active {
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: #fff;
+}
+
+/* Подпись размерной линии на модели */
+.dim-label {
+  padding: 2px 7px; border-radius: 6px;
+  background: rgba(37, 99, 235, 0.92);
+  color: #fff; font-size: 11px; font-weight: 700;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  white-space: nowrap; user-select: none;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+
+.scene-hint {
+  position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+  z-index: 5;
+  background: rgba(22, 33, 46, 0.6);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #fff;
+  padding: 5px 14px; border-radius: 999px; font-size: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  pointer-events: none; white-space: nowrap;
+}
+
+/* Видеокарта отобрала контекст — сцена пересобирается.
+   Честная подпись вместо белого прямоугольника: клиент видит, что
+   идёт работа, и не жмёт F5 (это всё равно не помогает) */
+.scene-restoring {
+  position: absolute; inset: 0; z-index: 6;
+  display: grid; place-items: center;
+  background: linear-gradient(#f0f3f6, #dfe5ea);
+  color: #475569; font-size: 13px;
+}
+
+/* Компактный ползунок с числом (карточки секций/техники) */
+.mini-field { display: block; margin: 2px 0; font-size: 12px; }
+.mini-field span { color: var(--text-soft); font-weight: 600; }
+.mini-field .field-row { display: flex; gap: 6px; align-items: center; }
+.mini-field input[type="range"] { flex: 1; min-width: 0; }
+.mini-field input[type="number"] {
+  width: 58px; padding: 2px 4px; font-size: 12px;
+  border: 1px solid var(--input-border); border-radius: 6px;
+  background: var(--input-bg); color: var(--text);
+}
+
+/* --- Советы мастера: кнопка со счётчиком у цены --- */
+.warn-box { position: relative; display: flex; }
+
+.warn-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 12px 7px 8px;
+  border-radius: 11px;
+  border: 1px solid rgba(180, 130, 20, 0.45);
+  background: rgba(255, 243, 205, 0.9);
+  color: #7a5a10;
+  font: inherit; font-size: 13px; font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+.warn-btn:hover { background: rgba(255, 236, 170, 0.95); }
+.warn-btn.active { border-color: #b4821e; background: rgba(255, 232, 155, 1); }
+/* Знак в кружке: восклицательный знак сам по себе теряется в строке */
+.warn-sign {
+  width: 18px; height: 18px; flex: 0 0 18px;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  background: #b4821e; color: #fff;
+  font-size: 12px; font-weight: 800; line-height: 1;
+}
+
+/* Список раскрывается ВВЕРХ: кнопка стоит в нижней панели, и вниз
+   ему расти некуда */
+.warn-drop {
+  position: absolute; bottom: calc(100% + 10px); right: 0; z-index: 40;
+  width: min(560px, 78vw);
+  max-height: 46vh; overflow-y: auto;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 248, 225, 0.97);
+  border: 1px solid rgba(180, 130, 20, 0.4);
+  box-shadow: 0 18px 44px rgba(31, 51, 90, 0.25);
+  color: #6b4f0e;
+  font-size: 12.5px; line-height: 1.55;
+  scrollbar-width: thin;
+}
+.warn-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; margin-bottom: 8px;
+  font-size: 13px;
+}
+.warn-close {
+  border: none; background: transparent; cursor: pointer;
+  color: #6b4f0e; font-size: 14px; line-height: 1; padding: 2px 4px;
+}
+.warn-item { padding: 4px 0; }
+.warn-item + .warn-item { border-top: 1px solid rgba(180, 130, 20, 0.18); }
+
+.collision-hint {
+  position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+  z-index: 6;
+  background: rgba(200, 90, 40, 0.85);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  padding: 6px 14px; border-radius: 10px; font-size: 12.5px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  pointer-events: none; max-width: 80%;
+  text-align: center;
+}
+
+.hover-label {
+  position: absolute; top: 12px; left: 14px; z-index: 5;
+  background: rgba(22, 33, 46, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #fff;
+  padding: 5px 12px; border-radius: 8px; font-size: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  pointer-events: none;
+}
+
+.error {
+  background: rgba(253, 232, 232, 0.85);
+  backdrop-filter: blur(8px);
+  color: #b91c1c;
+  border: 1px solid rgba(185, 28, 28, 0.25);
+  padding: 9px 13px; border-radius: 10px; margin-bottom: 10px; font-size: 13px;
+}
+
+.hint { font-size: 12.5px; color: var(--text-soft); padding: 4px 0; }
+
+/* --- Смета --- */
+.estimate div {
+  display: flex; justify-content: space-between;
+  padding: 5px 0; font-size: 13.5px; color: var(--text);
+}
+.estimate .total {
+  border-top: 1px solid var(--divider);
+  margin-top: 5px; padding-top: 9px;
+  font-size: 15px;
+}
+.estimate .total b { color: var(--accent); }
+
+.sheets { list-style: none; font-size: 13px; color: var(--text); }
+.sheets li { padding: 2px 0; }
+.sheets .sheet-detail { color: var(--text-soft); font-size: 12px; }
+
+/* --- Таблицы --- */
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+th, td {
+  text-align: left; padding: 5px 6px;
+  border-bottom: 1px solid var(--divider);
+  color: var(--text);
+}
+th { color: var(--text-soft); font-weight: 700; }
+td:last-child, th:last-child { text-align: right; }
+.estimate-table { margin-bottom: 8px; }
+.estimate-table td:nth-child(2), .estimate-table td:nth-child(3) {
+  white-space: nowrap;
+}
+
+/* Скроллбары в стиле стекла */
+.panel::-webkit-scrollbar { width: 8px; }
+.panel::-webkit-scrollbar-thumb {
+  background: rgba(67, 83, 107, 0.3); border-radius: 4px;
+}
+.panel::-webkit-scrollbar-track { background: transparent; }
+
+/* Адаптив: планшет — узкая панель, телефон — панель над сценой */
+@media (max-width: 1100px) {
+  main { grid-template-columns: 260px 1fr; }
+}
+@media (max-width: 760px) {
+  main { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .app { height: 100dvh; }
+  .params-panel { max-height: 42dvh; }
+  .price-bar { flex-wrap: wrap; padding: 8px 12px; }
+}
+
+
+/* --- Дашборд каталога (админ) --------------------------------- */
+/* Отдельный экран: широкие карточки, крупные превью декоров —
+   администратор сверяет цвет с образцом поставщика глазами */
+.admin-main { display: block; overflow: auto; }
+.admin { padding: 16px 20px 60px; max-width: 1100px; margin: 0 auto; }
+.admin-head {
+  display: flex; align-items: center; gap: 16px;
+  position: sticky; top: 0; z-index: 5;
+  background: var(--panel, #fff); padding: 10px 0;
+  border-bottom: 1px solid var(--line, #e3e6ea);
+}
+.admin-head h2 { margin: 0; font-size: 18px; }
+.admin-tabs { display: flex; gap: 6px; margin-left: auto; }
+.admin-tabs button {
+  padding: 6px 14px; border-radius: 8px;
+  border: 1px solid var(--line, #e3e6ea); background: transparent;
+  cursor: pointer;
+}
+.admin-tabs button.active {
+  background: #2563eb; color: #fff; border-color: #2563eb;
+}
+.admin-toolbar { display: flex; gap: 8px; margin: 14px 0 6px; }
+.admin-toolbar input { flex: 1; padding: 8px 10px; border-radius: 8px;
+  border: 1px solid var(--line, #e3e6ea); }
+.admin-hint { font-size: 12px; opacity: .7; margin-bottom: 12px; }
+.admin-list { display: flex; flex-direction: column; gap: 10px; }
+.admin-card {
+  display: flex; gap: 14px; padding: 12px;
+  border: 1px solid var(--line, #e3e6ea); border-radius: 12px;
+}
+.admin-new { border-color: #2563eb; }
+/* Превью — квадрат: так фактуру видно так же, как на образце */
+.admin-preview {
+  width: 108px; height: 108px; flex: none; border-radius: 10px;
+  border: 1px solid rgba(0, 0, 0, .12);
+}
+.admin-fields { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.admin-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.admin-row .field { flex: 1; min-width: 120px; }
+.admin-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.admin-actions button, .admin-toolbar button, .admin-table button {
+  padding: 6px 12px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--line, #e3e6ea); background: transparent;
+}
+.admin-actions .primary, .admin-toolbar .primary {
+  background: #2563eb; color: #fff; border-color: #2563eb;
+}
+.admin-actions button:disabled { opacity: .45; cursor: default; }
+.admin-actions .danger, .admin-table .danger { color: #c0392b; }
+.admin-id { font-size: 11px; opacity: .55; }
+.admin-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.admin-table th, .admin-table td {
+  border-bottom: 1px solid var(--line, #e3e6ea); padding: 6px 4px;
+  text-align: left;
+}
+.admin-table input { width: 100%; padding: 5px 7px; border-radius: 6px;
+  border: 1px solid var(--line, #e3e6ea); }
+.admin-table td.narrow { width: 110px; }
+
+
+/* Дашборд: наполнение и производственные параметры */
+.admin-saved {
+  background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0;
+  border-radius: 8px; padding: 8px 12px; margin-bottom: 10px;
+  font-size: 13px;
+}
+.admin-table td.narrow2 { width: 190px; }
+.admin-table td.narrow2 input { width: 84px; }
+.admin-settings-group { margin: 18px 0; }
+.admin-settings-group h3 {
+  font-size: 14px; margin: 0 0 8px; padding-bottom: 6px;
+  border-bottom: 1px solid var(--line, #e3e6ea);
+}
+/* Подсказка под названием: технолог должен понимать, что он крутит */
+.admin-setting {
+  display: flex; align-items: center; gap: 14px; padding: 7px 0;
+  border-bottom: 1px dashed var(--line, #eef1f4);
+}
+.admin-setting-title { flex: 1; display: flex; flex-direction: column; }
+.admin-setting-title em {
+  font-style: normal; font-size: 11px; opacity: .62; margin-top: 2px;
+}
+.admin-setting-input { display: flex; align-items: center; gap: 6px; }
+.admin-setting-input input {
+  width: 92px; padding: 6px 8px; border-radius: 7px;
+  border: 1px solid var(--line, #e3e6ea); text-align: right;
+}
+.admin-setting-input b { font-size: 12px; opacity: .6; font-weight: 500; }
+.admin-toolbar select {
+  padding: 8px 10px; border-radius: 8px;
+  border: 1px solid var(--line, #e3e6ea);
+}
+
+/* Маркетплейс: подсказка себестоимости видна только мастеру */
+.price-bar .master-cost {
+  font-size: 12px; opacity: .65; margin-left: 12px;
+  padding: 2px 8px; border-radius: 6px;
+  background: rgba(37, 99, 235, .08);
+}
+
+/* Профиль мастера на площадке */
+.admin-master { display: block; }
+.admin-master .admin-row { align-items: flex-end; }

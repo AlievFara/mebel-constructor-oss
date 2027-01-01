@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Мебель на заказ · конструктор</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      // Фолбэк для скрытых вкладок (headless-проверки, фоновые панели):
+      // браузер замораживает requestAnimationFrame у невидимых вкладок,
+      // из-за чего 3D-сцена не получает ни одного кадра. Подменяем на
+      // setTimeout ТОЛЬКО пока вкладка скрыта — на видимой вкладке
+      // работает нативный rAF без потери производительности.
+      (function () {
+        var nativeRaf = window.requestAnimationFrame.bind(window);
+        var nativeCaf = window.cancelAnimationFrame.bind(window);
+        var id = 0;
+        var timers = {};
+        window.requestAnimationFrame = function (cb) {
+          if (!document.hidden) return nativeRaf(cb);
+          id += 1;
+          var key = "t" + id;
+          timers[key] = setTimeout(function () {
+            delete timers[key];
+            cb(performance.now());
+          }, 33);
+          return id;
+        };
+        window.cancelAnimationFrame = function (handle) {
+          var key = "t" + handle;
+          if (timers[key]) { clearTimeout(timers[key]); delete timers[key]; }
+          else nativeCaf(handle);
+        };
+      })();
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,16 @@
+fastapi==0.139.0
+uvicorn==0.51.0
+pydantic==2.13.4
+rectpack==0.2.2
+reportlab==5.0.0
+pymupdf==1.28.0
+# для tools/selfcheck.py и приёмки на сервере
+pytest==8.3.4
+# --- Платформа: пользователи, исполнители, реклама ---
+# Ядро конструктора от базы НЕ зависит: раскрой считается без неё
+# Загрузка фото работ в портфолио идёт формой multipart —
+# без этого пакета FastAPI отвечает 500 на любой UploadFile
+python-multipart==0.0.20
+sqlalchemy==2.0.51
+psycopg[binary]==3.2.3
+alembic==1.14.0

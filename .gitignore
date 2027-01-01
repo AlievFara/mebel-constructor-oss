@@ -1,0 +1,32 @@
+# Зависимости и сборки
+node_modules/
+web/dist/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Каталог и фото декоров — данные КОНКРЕТНОГО производства.
+# В репозиторий не кладём: у каждого цеха свои цены и свои фото.
+# Заводской каталог живёт в коде (BUILTIN_*), файл создаётся сам
+data/catalog.json
+data/catalog.bak
+data/catalog.tmp
+data/textures/
+
+# Проекты клиентов — их личные данные, а не код площадки.
+# Папку обязательно бэкапить вместе с data/ 
+data/projects/
+
+# Временные файлы
+output/
+*.pdf
+.venv/
+venv/
+.env
+
+# Private and generated data
+data/portfolio/
+.env.*
+!.env.example
+*.tsbuildinfo
